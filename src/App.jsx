@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Brand from './components/Brand.jsx';
 import Arrow from './components/Arrow.jsx';
 import ProductsPage from './pages/ProductsPage.jsx';
 import AboutPage from './pages/AboutPage.jsx';
 import MissionPage from './pages/MissionPage.jsx';
 import CareersPage from './pages/CareersPage.jsx';
+
+const Simulator = lazy(() => import('./field/Simulator.jsx'));
 
 // Hash routes keep shared links and refreshes working on GitHub Pages.
 function readPage() {
@@ -13,10 +15,11 @@ function readPage() {
   if (route === 'about') return 'about';
   if (route === 'mission') return 'mission';
   if (route === 'careers') return 'careers';
+  if (route === 'prototype') return 'prototype';
   return 'missing';
 }
 
-const pageTitles = { products: 'Products', about: 'About Us', mission: 'Mission', careers: 'Careers' };
+const pageTitles = { products: 'Products', about: 'About Us', mission: 'Mission', careers: 'Careers', prototype: 'Crop spraying simulator' };
 
 export default function App() {
   const [page, setPage] = useState(readPage);
@@ -40,6 +43,16 @@ export default function App() {
     event.preventDefault();
     mainRef.current?.focus();
     mainRef.current?.scrollIntoView();
+  }
+
+  if (page === 'prototype') {
+    return (
+      <main id="main-content" ref={mainRef} tabIndex="-1">
+        <Suspense fallback={<p role="status" className="container">Loading the field…</p>}>
+          <Simulator />
+        </Suspense>
+      </main>
+    );
   }
 
   return (

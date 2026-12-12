@@ -22,7 +22,11 @@ export default function ProductsPage() {
           <p className="eyebrow"><span className="tiny-plus">+</span> AI flight adaptation</p>
           <h1 id="product-title">Flight changes.<br/><span>Let's adapt.</span></h1>
           <p className="hero-description">Wind shifts. Weight changes. A perfect simulation meets an imperfect world. We're exploring software that helps drones adjust.</p>
-          <div className="hero-actions"><button className="button button-dark" onClick={explorePreview}>Explore the concept <Arrow /></button><a className="text-link" href="#/about">Meet the team <Arrow diagonal /></a></div>
+          <div className="hero-actions">
+            <a className="button button-accent" href="#/prototype">Fly the prototype <Arrow diagonal /></a>
+            <button className="button button-dark" onClick={explorePreview}>Explore the concept <Arrow /></button>
+            <a className="text-link" href="#/about">Meet the team <Arrow diagonal /></a>
+          </div>
           <div className="hero-note"><span className="status-dot"/> Starting with a simulated drone.</div>
         </div>
         <DroneVisual />
