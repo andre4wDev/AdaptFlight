@@ -95,7 +95,9 @@ export function createScene(canvas) {
   const paint = sprayTrail(scene);
   const shadow = groundShadow(scene);
   const drone = createSprayer();
-  scene.add(drone.group);
+  const { ghost } = drone;
+  const anchor = new THREE.Vector3();
+  scene.add(drone.group, ghost.group);
 
   let width, height;
   function draw(pass, overhead) {
@@ -115,25 +117,42 @@ export function createScene(canvas) {
     shadow.position.set(x + 1.45, 0.49, z - 0.77);
     paint(track);
 
+    // Both poses come from this exact instant. Stagger them only for display
+    // so the two silhouettes stay visible even along the same centerline.
+    const reference = pass.ghost;
+    const center = 0.60 * x + 0.40 * reference.x;
+    const separation = Math.abs(x - reference.x);
+    const aspect = camera.aspect;
+    ghost.tint.setHex(pass.assist ? 0xff915b : 0x39eaff);
+    ghost.group.rotation.set(-0.012 * pass.speed, -0.045 * reference.velocity, reference.bank);
     if (overhead) {
-      camera.position.set(x * 0.5, Math.max(20, 20 / camera.aspect), z - 1.5);
+      const altitude = Math.max(20, (separation / 2 + 3.1) / (0.44 * aspect) + 3);
+      camera.position.set((x + reference.x) / 2, altitude, z - 1.85);
       camera.rotation.set(-Math.PI / 2, 0, 0);
+      ghost.group.position.set(reference.x, 3, z - 3.7);
+      anchor.set(reference.x, 3.2, z - 5.2);
     } else {
-      const zoom = clamp(1.48 / camera.aspect, 1, 1.85);
-      const follow = clamp(x * 0.32, -camera.aspect * zoom * 1.45, camera.aspect * zoom * 1.45);
-      camera.position.set(x - follow, 3 + 2.5 * zoom, z + 7.6 * zoom);
-      camera.rotation.set(-0.275, 0, 0);
+      const zoom = Math.max(clamp(1.48 / aspect, 1, 1.85), (0.4 * separation + 2.1) / (3 * aspect));
+      camera.position.set(center, 3 + 2.5 * zoom, z + 7.6 * zoom);
+      camera.rotation.set(-0.255, 0, 0);
+      ghost.group.position.set(reference.x, 3 + 0.77 * zoom, z - 4.6 * zoom);
+      anchor.copy(ghost.group.position);
+      anchor.y += 0.52 + Math.abs(reference.bank);
     }
     renderer.render(scene, camera);
+    anchor.project(camera);
+    return { x: (1 + anchor.x) / 2, y: (1 - anchor.y) / 2 };
   }
 
   function dispose() {
+    const geometries = new Set();
     scene.traverse(obj => {
       if (obj.isInstancedMesh) obj.dispose();
-      obj.geometry?.dispose();
+      if (obj.geometry) geometries.add(obj.geometry);
       obj.material?.map?.dispose();
       obj.material?.dispose();
     });
+    geometries.forEach(geometry => geometry.dispose());
     renderer.dispose();
   }
 

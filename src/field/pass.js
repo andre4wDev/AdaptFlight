@@ -34,19 +34,51 @@ export function steerInput() {
   };
 }
 
+function motion() {
+  return { x: 0, velocity: 0, estimate: 0, bank: 0 };
+}
+
 function aircraft() {
   return {
-    x: 0, velocity: 0, estimate: 0, bank: 0, driftSum: 0,
-    covered: 0, offTarget: 0, track: [],
+    ...motion(), driftSum: 0, covered: 0, offTarget: 0, track: [],
   };
 }
 
-export function newPass(assist = false) {
-  return {
-    phase: 'ready', assist, spray: true, time: 0, distance: 0, speed: 5, cruise: 5,
+// Only a manual finish can issue a recording for the second flight. Keeping
+// it in memory also means a new visit always starts at the manual pass.
+const recordings = new WeakSet();
+
+function makePass(recording) {
+  const first = recording?.frames[0];
+  const pass = {
+    phase: 'ready', spray: first?.spray ?? true, time: 0, distance: 0,
+    speed: first?.speed ?? 5, cruise: first?.cruise ?? 5,
     wind: windAt(0), gustTime: -10, gustDirection: 1, remaining: 1,
-    pilot: aircraft(), manual: aircraft(), assisted: aircraft(), assistedDistance: 0,
+    pilot: aircraft(), ghost: motion(), recording, frames: [], step: 0,
   };
+  Object.defineProperty(pass, 'assist', { value: Boolean(recording), enumerable: true });
+  return pass;
+}
+
+export function newPass() {
+  return makePass(null);
+}
+
+export function newAssistedPass(recording) {
+  if (!recordings.has(recording)) throw new Error('Finish a manual pass first.');
+  return makePass(recording);
+}
+
+function saveManual(pass) {
+  const pilot = pass.pilot;
+  pilot.track.forEach(Object.freeze);
+  Object.freeze(pilot.track);
+  const recording = Object.freeze({
+    pilot: Object.freeze(pilot),
+    frames: Object.freeze(pass.frames),
+  });
+  recordings.add(recording);
+  return recording;
 }
 
 function windAt(t) {
@@ -54,7 +86,7 @@ function windAt(t) {
 }
 
 export function sendGust(pass) {
-  if (pass.phase !== 'flying' || pass.time - pass.gustTime < 2) return;
+  if (pass.assist || pass.phase !== 'flying' || pass.time - pass.gustTime < 2) return;
   pass.gustTime = pass.time;
   pass.gustDirection = pass.wind < 0 ? -1 : 1;
 }
@@ -72,8 +104,8 @@ export function applyStrip(craft, meters, wind, spray) {
   return offset;
 }
 
-function fly(craft, assist, steer, pass, meters) {
-  const { wind, remaining, spray, distance } = pass;
+function fly(craft, assist, steer, pass) {
+  const { wind, remaining } = pass;
   // A lighter aircraft responds more quickly to both the pilot and gusts.
   const response = 1 / (0.8 + 0.4 * remaining);
   const pilot = steer * 5.5 * response;
@@ -88,6 +120,11 @@ function fly(craft, assist, steer, pass, meters) {
   const residual = accel - pilot - correction + drag;
   craft.estimate += (residual - craft.estimate) * STEP * 4;
   craft.bank += (clamp(-(pilot + correction) * 0.052, -0.34, 0.34) - craft.bank) * STEP * 6;
+}
+
+// Ghosts only have motion data. The scoring path never sees a ghost.
+function scorePilot(pass, meters) {
+  const { pilot: craft, wind, spray, distance } = pass;
   const offset = applyStrip(craft, meters, wind, spray);
   const last = craft.track.at(-1);
   if (!last || distance - last.d >= 0.25 || spray !== last.spray || distance >= LENGTH) {
@@ -97,23 +134,46 @@ function fly(craft, assist, steer, pass, meters) {
 
 export function advance(pass, steering) {
   if (pass.phase !== 'flying') return;
-  pass.time += STEP;
-  const pulse = clamp((pass.time - pass.gustTime) / 2, 0, 1);
-  pass.wind = windAt(pass.time) + pass.gustDirection * 5.5 * Math.sin(Math.PI * pulse);
-  pass.speed += (pass.cruise - pass.speed) * STEP * 3;
+  pass.time = (pass.step + 1) * STEP;
+  if (pass.assist) {
+    const frame = pass.recording.frames[pass.step];
+    pass.ghost = frame;
+    pass.speed = frame.speed;
+    pass.cruise = frame.cruise;
+    pass.spray = frame.spray;
+    pass.wind = frame.wind;
+    pass.gustTime = frame.gustTime;
+  } else {
+    const pulse = clamp((pass.time - pass.gustTime) / 2, 0, 1);
+    pass.wind = windAt(pass.time) + pass.gustDirection * 5.5 * Math.sin(Math.PI * pulse);
+    pass.speed += (pass.cruise - pass.speed) * STEP * 3;
+  }
   const left = LENGTH - pass.distance;
   const meters = left <= pass.speed * STEP + 1e-9 ? left : pass.speed * STEP;
   pass.distance += meters;
-  if (pass.assist) pass.assistedDistance += meters;
-
-  // Two reference flights receive the exact same inputs. Switching assistance
-  // changes only the aircraft being flown, without moving it to another path.
-  fly(pass.pilot, pass.assist, steering, pass, meters);
-  fly(pass.manual, false, steering, pass, meters);
-  fly(pass.assisted, true, steering, pass, meters);
+  fly(pass.pilot, pass.assist, steering, pass);
+  scorePilot(pass, meters);
+  if (!pass.assist) {
+    fly(pass.ghost, true, steering, pass);
+    const { x, velocity, bank } = pass.pilot;
+    const { speed, cruise, spray, wind, gustTime } = pass;
+    pass.frames.push(Object.freeze({ x, velocity, bank, speed, cruise, spray, wind, gustTime }));
+  }
+  pass.step++;
   if (pass.spray) pass.remaining = Math.max(0, pass.remaining - meters / LENGTH);
   if (pass.remaining < 1e-9) pass.remaining = 0;
-  if (pass.distance >= LENGTH) pass.phase = 'finished';
+  if (pass.distance >= LENGTH) {
+    pass.phase = 'finished';
+    if (!pass.assist) pass.recording = saveManual(pass);
+  }
+}
+
+export function comparison(pass) {
+  if (!pass.assist || pass.phase !== 'finished' || pass.distance !== LENGTH) return null;
+  return {
+    manual: stats(pass.recording.pilot, LENGTH),
+    assisted: stats(pass.pilot, LENGTH),
+  };
 }
 
 export function stats(craft, distance) {

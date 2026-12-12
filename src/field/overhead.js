@@ -145,39 +145,52 @@ function mist(ctx, pass) {
   }
 }
 
-function aircraft(ctx, pass) {
-  const { pilot, time } = pass;
+function aircraft(ctx, pass, lead = 0) {
+  const ghost = lead > 0;
+  const pilot = ghost ? pass.ghost : pass.pilot;
+  const tint = pass.assist ? '#ffa27e' : '#66f1ff';
+  const frame = ghost ? tint : CARBON;
+  const accent = ghost ? '#fff' : LIME;
   ctx.save();
-  ctx.translate(pilot.x, -pass.distance);
+  ctx.translate(pilot.x, -pass.distance - lead);
   ctx.lineCap = 'round';
-  const shade = ctx.createRadialGradient(0.55, 0.7, 0.15, 0.55, 0.7, 1.85);
-  shade.addColorStop(0, '#091b1bb0');
-  shade.addColorStop(1, '#091b1b00');
-  oval(ctx, shade, 0.55, 0.7, 1.86);
-  if (pass.spray && (pass.phase === 'flying' || pass.phase === 'paused')) mist(ctx, pass);
+  if (ghost) {
+    const halo = ctx.createRadialGradient(0, 0, 0.25, 0, 0, 2.25);
+    halo.addColorStop(0, '#11222b80');
+    halo.addColorStop(0.58, tint + '4d');
+    halo.addColorStop(1, tint + '00');
+    oval(ctx, halo, 0, 0, 2.25);
+    ctx.globalAlpha = 0.79;
+  } else {
+    const shade = ctx.createRadialGradient(0.55, 0.7, 0.15, 0.55, 0.7, 1.85);
+    shade.addColorStop(0, '#091b1bb0');
+    shade.addColorStop(1, '#091b1b00');
+    oval(ctx, shade, 0.55, 0.7, 1.86);
+    if (pass.spray && (pass.phase === 'flying' || pass.phase === 'paused')) mist(ctx, pass);
+  }
   ctx.scale(Math.cos(pilot.bank), 1);
   ctx.rotate(-pilot.bank * 0.18);
-  line(ctx, CARBON, 0.08, -1.58, 0.39, 1.58, 0.39);
-  for (const x of NOZZLES) line(ctx, LIME, 0.086, x, 0.4, x, 0.5);
+  line(ctx, frame, 0.08, -1.58, 0.39, 1.58, 0.39);
+  for (const x of NOZZLES) line(ctx, accent, 0.086, x, 0.4, x, 0.5);
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
       const x = sx * 1.075, y = sy * 0.745;
-      line(ctx, CARBON, 0.18, 0, 0, x, y);
-      line(ctx, '#879492', 0.045, 0, -0.04, x, y - 0.04);
-      line(ctx, LIME, 0.17, x * 0.45, y * 0.45, x * 0.52, y * 0.52);
-      oval(ctx, '#14232866', x, y, 0.67);
-      ctx.strokeStyle = '#e7f3d785';
-      ctx.lineWidth = 0.025;
+      line(ctx, frame, 0.18, 0, 0, x, y);
+      line(ctx, ghost ? '#eaffff' : '#879492', 0.045, 0, -0.04, x, y - 0.04);
+      line(ctx, accent, 0.17, x * 0.45, y * 0.45, x * 0.52, y * 0.52);
+      oval(ctx, ghost ? tint + '50' : '#14232866', x, y, 0.67);
+      ctx.strokeStyle = ghost ? tint : '#e7f3d785';
+      ctx.lineWidth = ghost ? 0.06 : 0.025;
       ctx.stroke();
-      const angle = (time * 19 + 0.72) * sx * sy;
+      const angle = (pass.time * (ghost ? 12 : 19) + 0.72) * sx * sy;
       for (const sign of [-1, 1]) {
         const dx = sign * Math.cos(angle), dy = sign * Math.sin(angle);
-        line(ctx, '#172120ba', 0.107, x, y, x + 0.61 * dx, y + 0.61 * dy);
-        line(ctx, '#cefb83bf', 0.08, x + 0.57 * dx, y + 0.57 * dy, x + 0.615 * dx, y + 0.615 * dy);
+        line(ctx, ghost ? tint : '#172120ba', 0.107, x, y, x + 0.61 * dx, y + 0.61 * dy);
+        line(ctx, ghost ? accent : '#cefb83bf', 0.08, x + 0.57 * dx, y + 0.57 * dy, x + 0.615 * dx, y + 0.615 * dy);
       }
-      oval(ctx, CARBON, x, y, 0.15);
-      oval(ctx, LIME, x, y, 0.093);
-      oval(ctx, '#596365', x, y, 0.057);
+      oval(ctx, frame, x, y, 0.15);
+      oval(ctx, accent, x, y, 0.093);
+      oval(ctx, ghost ? tint : '#596365', x, y, 0.057);
     }
   }
   const casing = (paint, w, h, r, y = 0) => {
@@ -186,18 +199,18 @@ function aircraft(ctx, pass) {
     ctx.roundRect(-w / 2, y - h / 2, w, h, r);
     ctx.fill();
   };
-  casing(CARBON, 0.96, 1.22, 0.21, 0.05);
-  casing(LIME, 0.88, 1.15, 0.18);
-  casing('#f6faf1', 0.87, 1.05, 0.18, -0.05);
-  casing(CARBON, 0.44, 0.76, 0.08);
+  casing(frame, 0.96, 1.22, 0.21, 0.05);
+  casing(accent, 0.88, 1.15, 0.18);
+  casing(ghost ? tint : '#f6faf1', 0.87, 1.05, 0.18, -0.05);
+  casing(ghost ? '#162834a8' : CARBON, 0.44, 0.76, 0.08);
   for (const side of [-1, 1]) {
-    line(ctx, LIME, 0.065, 0, -0.17, side * 0.126, 0.066);
+    line(ctx, accent, 0.065, 0, -0.17, side * 0.126, 0.066);
     for (let j = 0; j < 4; j++) {
       const y = -0.2 + j * 0.108;
       line(ctx, '#606965', 0.045, side * 0.3, y, side * 0.36, y);
     }
   }
-  line(ctx, LIME, 0.05, -0.056, 0.15, 0.056, 0.15);
+  line(ctx, accent, 0.05, -0.056, 0.15, 0.056, 0.15);
   ctx.restore();
 }
 
@@ -211,17 +224,30 @@ export function createOverhead(canvas) {
     const width = Math.round(w * ratio), height = Math.round(h * ratio);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
-    const span = overhead ? clamp(24 * w / h, 32, 48) : clamp(14.5 * w / h, 16, 31);
+    // Frame both aircraft, even when the pilot flies to the opposite field edge.
+    const left = Math.min(pass.pilot.x, pass.ghost.x);
+    const right = Math.max(pass.pilot.x, pass.ghost.x);
+    const span = overhead ? clamp(24 * w / h, 32, TILE_WIDTH)
+      : clamp(14.5 * w / h, Math.max(16, right - left + 6), TILE_WIDTH);
     const scale = width / span;
-    const follow = overhead ? 0 : pass.pilot.x * 0.45;
-    const origin = height * 0.56 + pass.distance * scale;
+    const room = (TILE_WIDTH - span) / 2;
+    const focus = clamp(pass.pilot.x * 0.45, right + 3 - span / 2, left - 3 + span / 2);
+    const follow = overhead ? 0 : clamp(focus, -room, room);
+    const origin = height * 0.63 + pass.distance * scale;
     ctx.setTransform(scale, 0, 0, scale, width / 2 - follow * scale, origin);
     const top = Math.floor(-origin / scale / TILE_HEIGHT) * TILE_HEIGHT;
     for (let y = top; y < (height - origin) / scale; y += TILE_HEIGHT) {
       ctx.drawImage(tile, -TILE_WIDTH / 2, y, TILE_WIDTH, TILE_HEIGHT + 1 / scale);
     }
     lane(ctx, pass, scale);
+    // Offset the ghost only in the view. Both samples represent the same distance.
+    const lead = 3.35;
+    aircraft(ctx, pass, lead);
     aircraft(ctx, pass);
+    return {
+      x: 0.5 + (pass.ghost.x - follow) / span,
+      y: clamp(0.63 - (lead + 1.56) * scale / height, 0, 1),
+    };
   }
   return { draw, dispose() { tile.width = tile.height = 0; } };
 }

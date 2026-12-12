@@ -53,8 +53,8 @@ export function SprayMap({ pass, compare = false }) {
       <path d="M0 42.75h360M0 65.25h360" stroke="#cefa89" strokeWidth="1.5" />
       <path d="M0 54h360" stroke="white" strokeDasharray="6 6" opacity=".72" />
       {compare ? <>
-        <path d={route(pass.manual)} stroke="#ffa27e" strokeWidth="2.6" fill="none"/>
-        <path d={route(pass.assisted)} stroke="#c7f36b" strokeWidth="2.6" fill="none"/>
+        <path d={route(pass.recording.pilot)} stroke="#ffa27e" strokeWidth="2.6" fill="none"/>
+        <path d={route(pass.pilot)} stroke="#c7f36b" strokeWidth="2.6" fill="none"/>
       </> : (
         <g transform={'translate(' + Math.min(350, Math.max(10, x(pass.distance))) + ' ' + y(pass.pilot.x) + ')'}>
           <path d="M-7-8 9 0-7 8l3-8Z" fill="#fff" stroke="#12241d" strokeWidth="1.6" strokeLinejoin="round"/>

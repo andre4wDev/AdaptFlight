@@ -8,9 +8,9 @@ const TIP_Y = -0.5;
 
 // Each disc has a pair of soft swept blades, a blur trail and painted tips.
 // Rendering the sweep avoids strobing or reversing at lower frame rates.
-function spinningDiscs(discs, clock) {
+function spinningDiscs(geometry, clock, tint = null) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { clock },
+    uniforms: { clock, ghost: { value: !!tint }, tint: { value: tint ?? new THREE.Color() } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: `
       varying vec2 disc;
@@ -23,6 +23,8 @@ function spinningDiscs(discs, clock) {
     `,
     fragmentShader: `
       uniform float clock;
+      uniform bool ghost;
+      uniform vec3 tint;
       varying vec2 disc;
       varying float spin;
       void main() {
@@ -33,12 +35,45 @@ function spinningDiscs(discs, clock) {
         float tips = smoothstep(0.87, 0.91, r) * (1.0 - smoothstep(0.96, 0.99, r));
         float alpha = 0.19 + 0.48 * blade + 0.23 * trail + 0.12 * tips;
         vec3 paint = mix(vec3(0.009, 0.016, 0.014), vec3(0.68, 0.98, 0.31), tips * (0.28 + blade * 0.72));
+        if (ghost) {
+          paint = mix(tint, vec3(1.0), blade * 0.58);
+          alpha = 0.24 + 0.45 * blade + 0.18 * trail + 0.6 * smoothstep(0.93, 0.99, r);
+        }
         gl_FragColor = vec4(paint, alpha);
         #include <colorspace_fragment>
       }
     `,
   });
-  return new THREE.Mesh(mergeGeometries(discs), material);
+  return new THREE.Mesh(geometry, material);
+}
+
+// Reuse the pilot's airframe and rotor geometry. A translucent shell with
+// brighter grazing edges keeps the ghost distinct from the solid aircraft.
+function referenceDrone(body, rotors, clock) {
+  const group = new THREE.Group();
+  const tint = new THREE.Color(0x62efff);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { tint: { value: tint } },
+    vertexShader: `
+      varying float rim;
+      void main() {
+        vec4 view = modelViewMatrix * vec4(position, 1.);
+        rim = 1. - abs(dot(normalize(normalMatrix * normal), normalize(view.xyz)));
+        gl_Position = projectionMatrix * view;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying float rim;
+      void main() {
+        gl_FragColor = vec4(mix(tint, vec3(1.), 0.62 * rim * rim), 0.52 + 0.42 * rim);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  group.add(new THREE.Mesh(body, material), spinningDiscs(rotors, clock, tint));
+  return { group, tint };
 }
 
 // Use one point cloud for both the fine mist and the larger sunlit drops.
@@ -195,14 +230,17 @@ export function createSprayer() {
   }
 
   const mist = createMist(clock, drift);
+  const body = mergeGeometries(solids);
+  const rotors = mergeGeometries(discs);
   group.add(
-    new THREE.Mesh(mergeGeometries(solids), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.16 })),
+    new THREE.Mesh(body, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.58, metalness: 0.16 })),
     new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({ vertexColors: true })),
-    spinningDiscs(discs, clock), mist,
+    spinningDiscs(rotors, clock), mist,
   );
 
   return {
     group,
+    ghost: referenceDrone(body, rotors, clock),
     animate(time, spraying, wind, tankFraction) {
       clock.value = time;
       drift.value = wind * 0.06;

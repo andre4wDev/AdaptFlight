@@ -4,6 +4,7 @@
   --subtle: #afbeb8;
   --signal: #c7f36b;
   --aqua: #6ae0ef;
+  --ghost: #77f1ff;
   --inset: clamp(16px, 1.55vw, 26px);
   --gap: clamp(12px, 1.2vw, 20px);
   background: #101614;
@@ -29,7 +30,7 @@
 }
 .af-row { justify-content: space-between; }
 .af .af-btn, .af .af-control, .af .af-icon, .af .af-text, .af .af-camera, .af-status, .af h2,
-.af-switch, .af dt, .af-legend span, .af-shortcuts span {
+.af dt, .af-legend span, .af-shortcuts span {
   display: inline-flex; align-items: center; gap: 9px;
 }
 .af .af-btn, .af .af-control, .af .af-icon {
@@ -108,12 +109,30 @@
 .af-assist.enabled { background: #23331f; border-color: #63823e; }
 .af-assist h2 svg, .af-data b { color: var(--signal); }
 .af-assist p { margin-top: 11px; }
-.af .af-switch { gap: 10px; font-size: 14px; font-weight: 500; height: 32px; color: #dbe6e0; }
-.af-switch span { display: block; background: #485650; border-radius: 22px; padding: 3px; width: 46px; }
-.af-switch span::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .16s; }
-.af-switch[aria-checked='true'] span { background: var(--signal); }
-.af-switch[aria-checked='true'] span::before { transform: translateX(20px); background: #142016; }
-.af-switch:hover span { box-shadow: 0 0 0 3px #a0ad9b42; }
+.af-assisted { --ghost: #ffb290; }
+.af-ghost-label {
+  position: absolute; top: 30%; left: 50%; transform: translate(-50%, calc(-100% - 9px));
+  font-size: 12px; font-weight: 600; color: var(--ghost); background: #08181bf0;
+  padding: 4px 10px; border: 1px solid var(--ghost); border-radius: 6px;
+  pointer-events: none; white-space: nowrap; box-shadow: 0 2px 8px #08191342;
+}
+.af-ghost-label::after {
+  content: ''; position: absolute; left: 50%; top: 100%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: var(--ghost);
+}
+.af-pass-count { color: var(--signal); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.af-drift-pair {
+  display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-top: 12px;
+  padding-top: 10px; border-top: 1px solid #b7cfc42e; font-size: 12px; flex-wrap: wrap;
+}
+.af-drift-pair span:first-child { color: var(--subtle); }
+.af-drift-pair strong { margin-left: 2px; font-weight: 600; }
+.af-ghost-value { color: var(--ghost); }
+.af-replay-setting { display: grid; gap: 9px; }
+.af-replay-setting span { color: #c5d1cb; font-size: 13px; }
+.af-replay-setting strong { display: inline-flex; align-items: center; gap: 7px; min-height: 41px; font-weight: 550; }
+.af-replay-setting svg { color: var(--signal); }
+.af-report-note { margin-top: 16px; }
 .af-data { grid-area: 2 / 2 / 3 / 3; }
 .af-data dl { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(16px, 2.3vh, 28px) 15px; margin: 19px 0 0; }
 .af-data dt { font-size: 13px; color: var(--subtle); gap: 7px; }
@@ -166,6 +185,7 @@
   .af-intro p { font-size: 14px; margin-top: 4px; }
   .af-controls { padding-block: 12px; }
   .af-assist p { margin-top: 6px; font-size: 13px; }
+  .af-drift-pair { margin-top: 8px; padding-top: 7px; }
   .af-data dl { margin-top: 13px; gap: 12px; }
   .af-data dd { font-size: 23px; }
   .af-map-panel { gap: 10px; }
@@ -225,12 +245,20 @@
   .af .af-nozzle::before { content: 'Spray'; }
   .af-assist { order: 1; padding-block: 10px; }
   .af-assist p { font-size: 13px; }
+  .af-drift-pair { margin-top: 7px; padding-top: 6px; }
+  .af-ghost-label { font-size: 10px; padding: 3px 7px; }
+  .af-replay-setting { align-items: center; text-align: center; gap: 4px; }
+  .af-replay-setting strong { justify-content: center; min-height: 24px; font-size: 14px; }
+  .af-replay-setting:nth-child(n+3) { display: flex; justify-content: center; gap: 9px; }
   .af-data, .af-map-panel { order: 3; }
   .af-map-panel svg { max-height: 160px; }
   .af-dialog h2 { font-size: 24px; }
   .af-dialog table { font-size: 12px; }
 }
 @media (max-width: 385px) {
+  .af-actions .af-btn { padding-inline: 10px; font-size: 13px; }
+  .af-drift-pair { font-size: 11px; }
+  .af-pass-count { font-size: 12px; }
   .af-top .af-wrap { gap: 7px; }
   .af .af-text svg, .af-exit svg, .af-steer span { display: none; }
   .af-group .af-control { padding-inline: 5px; }

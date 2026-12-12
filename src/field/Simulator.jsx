@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Brand from '../components/Brand.jsx';
-import { advance, newPass, sendGust, stats, clamp, LENGTH, STEP, steerInput } from './pass.js';
+import { advance, newPass, newAssistedPass, sendGust, stats, clamp, LENGTH, STEP, steerInput } from './pass.js';
 import { createOverhead } from './overhead.js';
 import { Icon, SprayMap } from './Graphics.jsx';
 import Review from './Review.jsx';
 import './simulator.css';
 
 const phaseName = { ready: 'Ready', flying: 'In flight', paused: 'Paused', finished: 'Complete' };
-const phaseAction = { ready: 'Start flight', flying: 'Pause', paused: 'Resume', finished: 'Flight report' };
+const phaseAction = { flying: 'Pause', paused: 'Resume', finished: 'Flight report' };
 const keys = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
 
 function FlightData({ pass }) {
@@ -19,7 +19,7 @@ function FlightData({ pass }) {
       <h2>Flight data</h2>
       <dl>
         <div><dt><Icon name="wind"/> Crosswind</dt><dd>{Math.abs(wind).toFixed(1)} <small>m/s</small> <b>{sign(wind)}</b></dd></div>
-        <div><dt><Icon name="target"/> Drift</dt><dd>{Math.abs(pilot.x).toFixed(1)} <small>m</small> <b>{sign(pilot.x)}</b></dd></div>
+        <div><dt><Icon name="target"/> Off target</dt><dd>{pilot.offTarget.toFixed(1)} <small>m²</small></dd></div>
         <div><dt><Icon name="drop"/> Tank level</dt><dd>{Math.round(remaining * 100)}<small>%</small></dd><meter min="0" max="1" value={remaining} aria-label="Tank level"/></div>
         <div><dt><Icon name="field"/> Coverage</dt><dd>{Math.round(coverage)}<small>%</small></dd><meter min="0" max="100" value={coverage} aria-label="Lane coverage"/></div>
       </dl>
@@ -47,8 +47,30 @@ function Guidance({ pass }) {
   return <span className={'af-cue' + (Math.abs(error) > 0.55 && !pass.assist ? ' warn' : '')}>{pass.spray ? message : 'Spray off'}</span>;
 }
 
+function PassInfo({ pass }) {
+  const done = pass.phase === 'finished';
+  const description = pass.assist
+    ? (done ? 'Open the report to compare your two flights.' : 'The orange ghost replays your manual flight. You steer with assistance.')
+    : (done ? 'Manual flight saved. Open the report to fly with AdaptFlight.' : 'Finish 120 m to unlock AdaptFlight. The cyan ghost follows your inputs with assistance.');
+  return (
+    <section className={'af-panel af-assist' + (pass.assist ? ' enabled' : '')}>
+      <div className="af-row">
+        <h2><Icon name="logo" size={22}/>{pass.assist ? 'AdaptFlight on' : 'Manual flight'}</h2>
+        <span className="af-pass-count">Pass {pass.assist ? '2' : '1'} of 2</span>
+      </div>
+      <p>{description}</p>
+      <div className="af-drift-pair">
+        <span>Drift from center</span>
+        <span>You <strong>{Math.abs(pass.pilot.x).toFixed(1)} m</strong></span>
+        <span className="af-ghost-value">{pass.assist ? 'Replay' : 'Ghost'} <strong>{Math.abs(pass.ghost.x).toFixed(1)} m</strong></span>
+      </div>
+    </section>
+  );
+}
+
 export default function Simulator() {
   const viewport = useRef(null);
+  const marker = useRef(null);
   const [sim] = useState(() => ({
     pass: newPass(), steering: steerInput(), overhead: false, mode: 'loading', dialog: '', dirty: true,
   }));
@@ -57,6 +79,7 @@ export default function Simulator() {
   const flying = pass.phase === 'flying';
   const done = pass.phase === 'finished';
   const loading = sim.mode === 'loading';
+  const actionText = phaseAction[pass.phase] ?? (pass.assist ? 'Start assisted flight' : 'Start manual flight');
   const heading = sim.mode === '2d' ? (sim.overhead ? 'Wide view' : 'Close view') : (sim.overhead ? 'Overhead' : 'Chase view');
 
   function update() {
@@ -71,7 +94,7 @@ export default function Simulator() {
   }
 
   function startOver(assist) {
-    sim.pass = newPass(assist);
+    sim.pass = assist ? newAssistedPass(sim.pass.recording) : newPass();
     if (sim.dialog === 'report') sim.pass.phase = 'flying';
     openDialog('');
   }
@@ -81,14 +104,13 @@ export default function Simulator() {
     if (sim.dialog || sim.mode === 'loading') return;
     if (type === 'camera') sim.overhead = !sim.overhead;
     else if (type === 'reset') {
-      if (p.phase === 'ready' || p.phase === 'finished') return startOver(false);
+      if (p.phase === 'ready') return startOver(p.assist);
       return openDialog('reset');
     } else if (type === 'play') {
       if (p.phase === 'finished') return openDialog('report');
       p.phase = p.phase === 'flying' ? 'paused' : 'flying';
       sim.steering.clear();
-    } else if (p.phase !== 'finished') {
-      if (type === 'assist') p.assist = !p.assist;
+    } else if (!p.assist && p.phase !== 'finished') {
       if (type === 'spray') p.spray = !p.spray;
       if (type === 'gust') sendGust(p);
       if (type === 'faster' || type === 'slower') {
@@ -147,7 +169,11 @@ export default function Simulator() {
         }
       } else elapsed = 0;
       if (moving || sim.dirty) {
-        renderer.draw(p, sim.overhead);
+        const position = renderer.draw(p, sim.overhead);
+        if (position && marker.current) {
+          marker.current.style.left = 'clamp(67px, ' + position.x * 100 + '%, calc(100% - 67px))';
+          marker.current.style.top = 'max(76px, ' + position.y * 100 + '%)';
+        }
         sim.dirty = false;
       }
       frame = requestAnimationFrame(tick);
@@ -164,7 +190,7 @@ export default function Simulator() {
         }
         return;
       }
-      const shortcut = { KeyF: 'spray', KeyG: 'gust', KeyT: 'assist', KeyC: 'camera', KeyP: 'play',
+      const shortcut = { KeyF: 'spray', KeyG: 'gust', KeyC: 'camera', KeyP: 'play',
         ArrowUp: 'faster', ArrowDown: 'slower', KeyW: 'faster', KeyS: 'slower' }[key];
       if (!shortcut) return;
       event.preventDefault();
@@ -227,7 +253,7 @@ export default function Simulator() {
   const gust = pass.time - pass.gustTime < 2;
 
   return (
-    <div className="af">
+    <div className={'af' + (pass.assist ? ' af-assisted' : '')}>
       <header className="af-top">
         <div className="af-wrap af-row">
           <Brand light /><span className="af-divider"/><span className="af-top-name">Flight simulator</span>
@@ -239,18 +265,21 @@ export default function Simulator() {
         <div className="af-intro af-row">
           <div>
             <h1>Crop spraying</h1>
-            <p>Steer along the dashed line. Switch on AdaptFlight to counter the wind.</p>
+            <p>{pass.assist ? 'Steer with AdaptFlight. Speed, spray and wind repeat from your first pass.' : 'Steer the solid drone along the dashed line. Watch the ghost correct for wind.'}</p>
           </div>
           <div className="af-actions">
             <button className="af-btn af-reset" onClick={() => action('reset')} disabled={loading}><Icon name="reset"/> Reset</button>
             <button className="af-btn af-primary" onClick={() => action('play')} disabled={loading}>
-              <Icon name={done ? 'chart' : flying ? 'pause' : 'play'}/>{loading ? 'Loading…' : phaseAction[pass.phase]}
+              <Icon name={done ? 'chart' : flying ? 'pause' : 'play'}/>{loading ? 'Loading…' : actionText}
             </button>
           </div>
         </div>
         <div className="af-layout">
           <section className="af-stage" aria-label="Drone camera">
             <div className="af-render" ref={viewport}/>
+            <span className="af-ghost-label" ref={marker} hidden={loading}>
+              {pass.assist ? 'Manual replay' : 'AdaptFlight ghost'}
+            </span>
             {loading && <span className="af-loader" role="status">Preparing field…</span>}
             <div className="af-hud">
               <span className="af-status" role="status"><i className={flying ? 'live' : ''}/>{phaseName[pass.phase]}</span>
@@ -269,17 +298,15 @@ export default function Simulator() {
             </div>
           </section>
 
-          <section className={'af-panel af-assist' + (pass.assist ? ' enabled' : '')}>
-            <div className="af-row">
-              <h2><Icon name="logo" size={22}/> AdaptFlight</h2>
-              <button className="af-switch" role="switch" aria-label="AdaptFlight assistance" aria-checked={pass.assist}
-                disabled={done || loading} onClick={() => action('assist')}>{pass.assist ? 'On' : 'Off'}<span/></button>
-            </div>
-            <p>{pass.assist ? 'Automatic corrections keep the drone aligned. You can still steer.' : 'You control the drone. Use short taps to steer against the wind.'}</p>
-          </section>
+          <PassInfo pass={pass}/>
 
           <div className="af-controls af-panel" aria-label="Pilot controls">
             <div className="af-group"><span>Steer</span><div>{steer('left', -1, 'A')}{steer('right', 1, 'D')}</div></div>
+            {pass.assist ? <>
+              <div className="af-replay-setting"><span>Speed</span><strong>{pass.speed.toFixed(1)} m/s</strong></div>
+              <div className="af-replay-setting"><span>Spray</span><strong><Icon name="spray"/>{pass.spray ? 'On' : 'Off'}</strong></div>
+              <div className="af-replay-setting"><span>Wind</span><strong><Icon name="wind"/>{gust ? 'Gust' : 'Replay'}</strong></div>
+            </> : <>
             <div className="af-group"><span>Speed</span><div>
               <button className="af-control" aria-label="Reduce speed" disabled={loading || done || pass.cruise <= 3} onClick={() => action('slower')}><Icon name="minus"/></button>
               <strong>{pass.cruise} m/s</strong>
@@ -291,6 +318,7 @@ export default function Simulator() {
             <div className="af-group"><span>Wind</span>
               <button className="af-control" disabled={!flying || gust} onClick={() => action('gust')}><Icon name="wind"/>{gust ? 'Gusting' : 'Add gust'}</button>
             </div>
+            </>}
           </div>
           <FlightData pass={pass}/>
           <MapPanel pass={pass}/>
