@@ -1,12 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LENGTH, LIMIT, STEP, SWATH, advance, applyStrip, newPass, sendGust, stats } from './pass.js';
+import { LENGTH, LIMIT, STEP, SWATH, advance, applyStrip, newPass, sendGust, stats, steerInput } from './pass.js';
 
 const start = (assist = false) => ({ ...newPass(assist), phase: 'flying' });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
 function fly(pass, seconds, steering = 0) {
   for (let i = 0; i < Math.round(seconds / STEP); i++) advance(pass, steering);
 }
+
+test('short taps register between frames, held keys release and pauses clear input', () => {
+  const input = steerInput();
+  input.press(1, -1);
+  input.release(1);
+  assert.equal(input.step(), -1);
+  for (let i = 0; i < 10; i++) input.step();
+  assert.equal(input.step(), 0);
+  input.press('KeyD', 1);
+  for (let i = 0; i < 50; i++) assert.equal(input.step(), 1);
+  input.release('KeyD');
+  assert.equal(input.step(), 0);
+  input.press(2, -1);
+  input.clear();
+  assert.equal(input.step(), 0);
+});
 
 test('the same crosswind pass has less drift and better coverage with assistance', () => {
   const pass = start();

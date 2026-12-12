@@ -6,6 +6,34 @@ export const STEP = 1 / 60;
 export const LIMIT = 9;
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
+// A quick tap can start and finish between frames. Hold its signal for at
+// least nine physics steps. Longer presses last until the pilot lets go.
+export function steerInput() {
+  const inputs = new Map();
+  return {
+    press(id, direction) {
+      inputs.set(id, { direction, held: true, steps: 9 });
+    },
+    release(id) {
+      const input = inputs.get(id);
+      if (input) input.held = false;
+    },
+    active(direction) {
+      return [...inputs.values()].some(input => input.direction === direction);
+    },
+    clear() { inputs.clear(); },
+    step() {
+      let total = 0;
+      for (const [id, input] of inputs) {
+        if (input.held || input.steps > 0) total += input.direction;
+        if (input.steps > 0) input.steps--;
+        if (!input.held && !input.steps) inputs.delete(id);
+      }
+      return clamp(total, -1, 1);
+    },
+  };
+}
+
 function aircraft() {
   return {
     x: 0, velocity: 0, estimate: 0, bank: 0, driftSum: 0,

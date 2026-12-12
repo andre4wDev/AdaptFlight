@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Brand from '../components/Brand.jsx';
-import { advance, newPass, sendGust, stats, clamp, LENGTH, STEP } from './pass.js';
+import { advance, newPass, sendGust, stats, clamp, LENGTH, STEP, steerInput } from './pass.js';
 import { createOverhead } from './overhead.js';
 import { Icon, SprayMap } from './Graphics.jsx';
 import Review from './Review.jsx';
@@ -50,7 +50,7 @@ function Guidance({ pass }) {
 export default function Simulator() {
   const viewport = useRef(null);
   const [sim] = useState(() => ({
-    pass: newPass(), held: new Map(), overhead: false, mode: 'loading', dialog: '', dirty: true,
+    pass: newPass(), steering: steerInput(), overhead: false, mode: 'loading', dialog: '', dirty: true,
   }));
   const [, refresh] = useState(0);
   const pass = sim.pass;
@@ -65,13 +65,14 @@ export default function Simulator() {
   }
 
   function openDialog(kind) {
-    sim.held.clear();
+    sim.steering.clear();
     sim.dialog = kind;
     update();
   }
 
   function startOver(assist) {
     sim.pass = newPass(assist);
+    if (sim.dialog === 'report') sim.pass.phase = 'flying';
     openDialog('');
   }
 
@@ -85,7 +86,7 @@ export default function Simulator() {
     } else if (type === 'play') {
       if (p.phase === 'finished') return openDialog('report');
       p.phase = p.phase === 'flying' ? 'paused' : 'flying';
-      sim.held.clear();
+      sim.steering.clear();
     } else if (p.phase !== 'finished') {
       if (type === 'assist') p.assist = !p.assist;
       if (type === 'spray') p.spray = !p.spray;
@@ -135,9 +136,8 @@ export default function Simulator() {
       const moving = p.phase === 'flying' && !sim.dialog;
       if (moving) {
         elapsed += dt;
-        const direction = clamp([...sim.held.values()].reduce((a, b) => a + b, 0), -1, 1);
         while (elapsed >= STEP && p.phase === 'flying') {
-          advance(p, direction);
+          advance(p, sim.steering.step());
           elapsed -= STEP;
         }
         if (p.phase === 'finished') openDialog('report');
@@ -159,7 +159,7 @@ export default function Simulator() {
         if (sim.pass.phase !== 'flying') return;
         event.preventDefault();
         if (!event.repeat) {
-          sim.held.set(key, keys[key]);
+          sim.steering.press(key, keys[key]);
           update();
         }
         return;
@@ -171,10 +171,10 @@ export default function Simulator() {
       if (!event.repeat) action(shortcut);
     }
     function release(event) {
-      if (sim.held.delete(event.code)) update();
+      sim.steering.release(event.code);
     }
     function suspend() {
-      sim.held.clear();
+      sim.steering.clear();
       if (sim.pass.phase === 'flying') sim.pass.phase = 'paused';
       update();
     }
@@ -201,23 +201,23 @@ export default function Simulator() {
   }, [sim]);
 
   function steer(name, dir, letter) {
-    const release = event => { sim.held.delete(event.pointerId); update(); };
+    const release = event => sim.steering.release(event.pointerId);
     return (
       <button className="af-control af-steer" aria-label={'Steer ' + name} disabled={!flying}
-        data-active={[...sim.held.values()].includes(dir)}
+        data-active={sim.steering.active(dir)}
         onPointerDown={event => {
           if (event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
-          sim.held.set(event.pointerId, dir);
+          sim.steering.press(event.pointerId, dir);
           update();
         }}
         onLostPointerCapture={release} onPointerCancel={release}
         onClick={event => {
           if (event.detail === 0 && !event.pointerType) {
             const id = Symbol();
-            sim.held.set(id, dir);
+            sim.steering.press(id, dir);
+            sim.steering.release(id);
             update();
-            setTimeout(() => { if (sim.held.delete(id)) update(); }, 180);
           }
         }}>
         <Icon name={name}/><span>{letter}</span>

@@ -35,7 +35,7 @@ export function SprayMap({ pass, compare = false }) {
   const { track } = pass.pilot;
   const id = compare ? 'review-rows' : 'spray-rows';
   return (
-    <svg className="af-map" viewBox="0 0 360 108" role="img" aria-label={compare ? 'Manual and assisted flight paths relative to the centerline' : 'Spray deposited along the target lane, from left to right'}>
+    <svg className="af-map" viewBox="0 0 360 108" preserveAspectRatio={compare ? 'xMidYMid meet' : 'none'} role="img" aria-label={compare ? 'Manual and assisted flight paths relative to the centerline' : 'Spray deposited along the target lane, from left to right'}>
       <defs>
         <pattern id={id} width="36" height="9" patternUnits="userSpaceOnUse">
           <rect width="36" height="9" fill="#1d3026" />
