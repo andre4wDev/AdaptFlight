@@ -11,7 +11,7 @@
 This React + Vite project covers the AdaptFlight website.
 
 
-## [Crop spraying simulator](https://andre4wdev.github.io/AdaptFlight/#/prototype)
+## [HIGH-FIDELITY PROTOTYPE](https://andre4wdev.github.io/AdaptFlight/#/prototype)
 
 Choose **Fly the prototype** on Products. Steer with A and D or the arrow keys, and aim for the dashed line. C changes the camera and P pauses or resumes. The same controls are available on screen.
 
@@ -19,9 +19,7 @@ Choose **Fly the prototype** on Products. Steer with A and D or the arrow keys, 
 2. **Choose Fly with AdaptFlight.** Steer a second time with assistance. The orange ghost replays your recorded manual path. Your original speed, spray timing, wind and gusts repeat at each time step. Both ghosts appear slightly ahead for visibility. Their lateral positions show the same instant as the solid drone.
 3. **Compare your flights.** The report uses the paths and scores from your two completed passes. Retrying the assisted flight preserves your manual recording. Starting a new manual flight, leaving the simulator or refreshing the page clears it. Recordings stay in browser memory for the current session.
 
-This is a browser simulation. The controller estimates disturbances and corrects lateral drift. Flight dynamics, spray and scores are illustrative. There is no trained AI model or connection to a real drone.
 The tank empties as the drone sprays, changing its response to steering and wind. Coverage is the treated fraction of the 5 m target lane already passed. The spray map shows the deposited strip in blue. Average drift is the distance-weighted mean absolute offset from the centerline. Off-target spray is the area sprayed outside the lane.
 
-## Development
+This is a browser simulation. There is no trained AI model or connection to a real drone.
 
-With Node.js 24, run `npm ci`, `npm test`, `npm run build` and `npm run dev`. The simulator uses a separate hash route, loads Three.js on demand and falls back to a 2D field view when WebGL is unavailable. Pushing to main runs the tests and builds the site for GitHub Pages.
